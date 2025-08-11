@@ -84,20 +84,20 @@ export async function OpenAIStream(payload: OpenAIStreamPayload) {
   return stream;
 }
 
-if (api_key === "") {
-  throw new Error("Missing env var from OpenAI");
-}
+// if (api_key === "") {
+//   throw new Error("Missing env var from OpenAI");
+// }
 
 export const config = {
   runtime: "edge",
 };
 
-const allowCors = fn => async (req, res) => {
+// Add explicit types for allowCors
+const allowCors = (fn: (req: Request) => Promise<Response>) => async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
-    res.status(200).end()
-    return
+    return new Response(null, { status: 200 });
   }
-  return await fn(req, res)
+  return await fn(req);
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -145,4 +145,5 @@ const handler = async (req: Request): Promise<Response> => {
   return res;
 };
 
-export default ( hardcoded_handler );
+// Export the correct handler (choose between hardcoded_handler and handler)
+export default hardcoded_handler;

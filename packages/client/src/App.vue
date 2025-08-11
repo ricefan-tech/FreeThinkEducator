@@ -31,8 +31,8 @@ let currNodeIndex = 0
 let currLinkIndex = 0
 const nodes: Node[] = reactive([
   {
-    x: 0,
-    y: 0,
+    x: 200,
+    y: 200,
     vx: 0,
     vy: 0,
     index: currNodeIndex++,
@@ -47,8 +47,8 @@ const nodes: Node[] = reactive([
 ])
 const links: Link[] = reactive([])
 
-const linkStrength = 0.1
-const nodeStrength = -100
+const linkStrength = 0.3
+const nodeStrength = -300
 
 const simulation = ForceGraph(
   { nodes, links },
@@ -67,21 +67,21 @@ function ForceGraph(
   } = {} as any
 ) {
   const forceLink = d3.forceLink(links)
-  forceLink.strength(linkStrength)
+  forceLink.strength(0.3)
+  forceLink.distance(200) // Set minimum link distance
 
   const forceNode = d3.forceManyBody()
-  forceNode.strength(nodeStrength)
+  forceNode.strength(-300)
 
   const simulation = d3
     .forceSimulation(nodes)
-    // .force("collide", d3.forceCollide(500).strength(1000))
+    .force("collide", d3.forceCollide(150).strength(0.8)) // Add collision detection
     .force('link', forceLink)
     .force('charge', forceNode)
-    .force('center', d3.forceCenter().strength(0.05))
-  simulation.alphaTarget(0.5)
-  // .alphaTarget(0.1)
-  // .alphaMin(0.01)
-  // .alphaDecay(0.1)
+    .force('center', d3.forceCenter().strength(0.1))
+  simulation.alphaTarget(0.3)
+  simulation.alphaMin(0.01)
+  simulation.alphaDecay(0.02)
 
   if (invalidation != null) invalidation.then(() => simulation.stop())
 
@@ -91,16 +91,27 @@ function ForceGraph(
 
 let dragElement = null as any
 let dragOffset = null as any
+let isDragging = false
+let dragStartTime = 0
+
 function dragStart(node: any, event: MouseEvent) {
   simulation.alphaTarget(0.3)
   simulation.restart()
   dragElement = node
   dragOffset = { x: node.x - event.clientX, y: node.y - event.clientY }
+  isDragging = false
+  dragStartTime = Date.now()
   dragged(event)
 }
 
 function dragged(event: MouseEvent) {
   if (!dragElement || !dragOffset) return
+  
+  // Mark as dragging if mouse moved more than a few pixels
+  if (!isDragging && (Math.abs(event.clientX + dragOffset.x - dragElement.x) > 5 || Math.abs(event.clientY + dragOffset.y - dragElement.y) > 5)) {
+    isDragging = true
+  }
+  
   dragElement.fx = event.clientX + dragOffset.x
   dragElement.fy = event.clientY + dragOffset.y
 }
@@ -111,6 +122,11 @@ function dragEnd() {
   dragElement.fx = null
   dragElement.fy = null
   dragElement = null
+  
+  // Reset dragging state after a short delay to prevent click events
+  setTimeout(() => {
+    isDragging = false
+  }, 100)
 }
 
 async function logStreamedText(
@@ -447,6 +463,200 @@ function createPointedQuestion(node: Node, question?: string) {
   createQuestions(node, q.includes('Free Thinker') ? undefined : question)
 }
 
+const predefinedFields = [
+  { key: 'name', label: 'Name', value: '' },
+  { key: 'age', label: 'Age', value: '' },
+  { key: 'email', label: 'Email', value: '' }
+]
+const showPredefinedFields = ref(false)
+
+// Custom text options for different click types
+const customTextOptions = {
+  learning: ['Study fundamentals', 'Practice exercises', 'Review concepts', 'Apply knowledge'],
+  creative: ['Brainstorm ideas', 'Think outside the box', 'Explore possibilities', 'Innovate solutions'],
+  analytical: ['Analyze data', 'Break down problems', 'Find patterns', 'Draw conclusions'],
+  practical: ['Real-world application', 'Hands-on experience', 'Implementation steps', 'Best practices'],
+  reflection: ['Self-assessment', 'What did I learn?', 'Areas for improvement', 'Next steps'],
+  // Add more categories for variety
+  exploratory: ['Discover connections', 'Investigate further', 'Ask deeper questions', 'Uncover hidden aspects'],
+  collaborative: ['Discuss with others', 'Share insights', 'Get feedback', 'Build together'],
+  experimental: ['Try different approaches', 'Test hypotheses', 'Prototype ideas', 'Learn by doing']
+}
+
+// Add function to get random custom text from different categories on clicks
+function getRandomCustomText(excludeCategory?: string) {
+  const categories = Object.keys(customTextOptions).filter(cat => cat !== excludeCategory)
+  const randomCategory = categories[Math.floor(Math.random() * categories.length)]
+  const options = customTextOptions[randomCategory as keyof typeof customTextOptions]
+  const randomText = options[Math.floor(Math.random() * options.length)]
+  return { text: randomText, category: randomCategory }
+}
+
+// Add click variations for nodes
+const nodeClickVariations = [
+  'Alternative perspective',
+  'Different approach', 
+  'New angle',
+  'Fresh insight',
+  'Another view',
+  'Expanded thought'
+]
+
+// Add missing variables
+const steps = [
+  { type: 'input', label: 'What topic interests you?', value: '' },
+  { type: 'select', label: 'Choose your approach', options: Object.keys(customTextOptions), value: '' },
+  { type: 'input', label: 'What specifically do you want to explore?', value: '' },
+  { type: 'select', label: 'Select your focus', options: ['Beginner', 'Intermediate', 'Advanced', 'Expert'], value: '' },
+  { type: 'custom-select', label: 'What type of exploration?', value: '', clickType: '' }
+]
+const currentStep = ref(0)
+let lastNode = nodes[0]
+
+// Add a test link to verify rendering
+setTimeout(() => {
+  if (nodes.length >= 1) {
+    // Add a simple test node to verify edge rendering
+    const testNode = reactive({
+      x: 400,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      index: currNodeIndex++,
+      fx: null,
+      fy: null,
+      nodeType: 'step',
+      id: 'test-node',
+      body: 'Test Node - Edge should connect here',
+      bodyCompleted: true,
+      questions: []
+    })
+    nodes.push(testNode)
+    
+    links.push({
+      id: 'test-link',
+      index: currLinkIndex++,
+      source: nodes[0],
+      target: testNode
+    })
+  }
+}, 1000)
+
+// Add all missing functions
+function addStepNode(value: string, clickType?: string) {
+  // Choose custom text based on click type or use the value directly
+  let displayText = value;
+  
+  if (clickType && customTextOptions[clickType as keyof typeof customTextOptions]) {
+    const options = customTextOptions[clickType as keyof typeof customTextOptions];
+    const randomText = options[Math.floor(Math.random() * options.length)];
+    displayText = `${value} → ${randomText}`;
+  }
+  
+  // Calculate position relative to last node with some randomness for spreading
+  const offsetX = 200 + Math.random() * 100 - 50; // 150-250 pixels away
+  const offsetY = (Math.random() - 0.5) * 200; // Random Y offset
+  
+  // Always set the body to the value at creation, and never bind to a reactive value
+  const newNode = reactive({
+    x: lastNode.x + offsetX,
+    y: lastNode.y + offsetY,
+    vx: 0,
+    vy: 0,
+    index: currNodeIndex++,
+    fx: null, // Don't fix position - let D3 handle it
+    fy: null, // Don't fix position - let D3 handle it
+    nodeType: 'step',
+    id: v4(),
+    body: displayText, // Set body ONCE here with custom text
+    bodyCompleted: true,
+    questions: []
+  })
+  nodes.push(newNode)
+  
+  // Create the link between nodes
+  const newLink = reactive({
+    id: v4(),
+    index: currLinkIndex++,
+    source: lastNode,
+    target: newNode
+  })
+  links.push(newLink)
+  
+  // Update the D3 simulation with new link
+  simulation.force('link', d3.forceLink(links).distance(200).strength(0.3))
+  
+  lastNode = newNode
+  // Force D3 simulation to update positions
+  simulation.alpha(1).restart()
+}
+
+function handleInputEnter() {
+  if (steps[currentStep.value].type === 'input' && steps[currentStep.value].value.trim() !== '') {
+    addStepNode(steps[currentStep.value].value)
+    currentStep.value++
+    // Clear the input for the next step (optional, for better UX)
+    if (steps[currentStep.value] && steps[currentStep.value].type === 'input') {
+      steps[currentStep.value].value = ''
+    }
+  }
+}
+
+function handleSelect(option: string) {
+  steps[currentStep.value].value = option
+  
+  // For step 1 (approach selection), store the clickType for later use
+  if (currentStep.value === 1) {
+    steps[4].clickType = option // Store selected approach for custom-select step
+  }
+  
+  // Add node with potential custom text based on context
+  const clickType = currentStep.value === 1 ? option : undefined;
+  addStepNode(option, clickType)
+  currentStep.value++
+}
+
+// Add new function to handle custom text selection
+function handleCustomTextClick(customText: string) {
+  const previousApproach = steps[1].value; // Get the approach selected in step 1
+  addStepNode(customText, previousApproach)
+  currentStep.value++
+}
+
+// Function to handle right-click for alternative custom text
+function handleRightClick(node: Node, event: MouseEvent) {
+  if (isDragging) return // Don't trigger if we were dragging
+  event.preventDefault()
+  
+  if (node.nodeType === 'step') {
+    // Get random custom text from different categories
+    const { text, category } = getRandomCustomText()
+    
+    // Create a new node with alternative text
+    addStepNode(`${nodeClickVariations[Math.floor(Math.random() * nodeClickVariations.length)]}: ${text}`, category)
+  }
+}
+
+// Function to cycle through different custom texts on multiple clicks
+const clickCounts = ref<{[key: string]: number}>({})
+
+function handleMultipleClicks(node: Node) {
+  if (isDragging) return // Don't trigger if we were dragging
+  
+  const nodeId = node.id
+  clickCounts.value[nodeId] = (clickCounts.value[nodeId] || 0) + 1
+  
+  if (node.nodeType === 'step' && clickCounts.value[nodeId] > 1) {
+    // On multiple clicks, show different custom text
+    const { text, category } = getRandomCustomText()
+    const variation = nodeClickVariations[clickCounts.value[nodeId] % nodeClickVariations.length]
+    
+    // Create new node with cycled text
+    addStepNode(`${variation}: ${text}`, category)
+  }
+}
+
+// ...existing code...
 </script>
 
 <template>
@@ -467,78 +677,90 @@ function createPointedQuestion(node: Node, question?: string) {
     @mousedown="startPan($event)"
     @wheel="handleBackgroundScroll"
   >
-    <svg v-for="link in links" :key="JSON.stringify(link)" class="absolute w-full h-full">
+    <!-- Single SVG for all lines -->
+    <svg class="absolute w-full h-full" style="pointer-events: none; z-index: 1;">
       <line
-        class="translate-x-1/2 translate-y-1/2"
-        :x1="link.source.x + panX"
-        :y1="link.source.y + panY"
-        :x2="link.target.x + panX"
-        :y2="link.target.y + panY"
+        v-for="link in links"
+        :key="link.id || JSON.stringify(link)"
+        :x1="(link.source?.x || 0) + panX"
+        :y1="(link.source?.y || 0) + panY"
+        :x2="(link.target?.x || 0) + panX"
+        :y2="(link.target?.y || 0) + panY"
         stroke="white"
-        stroke-width="2"
+        stroke-width="3"
+        stroke-opacity="0.8"
       />
+      <!-- Debug info -->
+      <text x="10" y="30" fill="white" font-size="12">
+        Nodes: {{ nodes.length }}, Links: {{ links.length }}
+      </text>
     </svg>
     <div class="absolute w-full h-full" :style="{ transform: `translate(${panX}px, ${panY}px)` }">
-      <div class="absolute inset-0 translate-x-1/2 translate-y-1/2">
+      <div class="absolute inset-0">
         <div
-          v-for="node in nodes"
-          @dblclick="handleGenerationInvocation(node)"
+          v-for="(node, idx) in nodes"
+          @dblclick="node.nodeType !== 'start' ? handleGenerationInvocation(node) : undefined"
+          @click="handleMultipleClicks(node)"
+          @contextmenu="handleRightClick(node, $event)"
           @mousedown.stop="dragStart(node, $event)"
           :key="node.id"
-          class="absolute p-4 rounded-md shadow-lg w-64 cursor-pointer ring"
+          class="absolute p-4 rounded-md shadow-lg w-64 cursor-pointer ring transition-shadow hover:shadow-xl"
           :class="{
-            'select-none': dragElement !== null,
+            'select-none cursor-move': dragElement !== null,
+            'cursor-grab': dragElement === null,
+            'cursor-grabbing': dragElement === node,
             'bg-blue-200/100 ring-blue-300 text-blue-900': node.nodeType === 'question',
             'bg-white ring-gray-200 text-black': node.nodeType === 'answer',
             'w-96 bg-purple-200 ring-purple-300  ': node.nodeType === 'start',
-            'font-medium text-purple-900': node.nodeType === 'start' && node.body !== ''
+            'font-medium text-purple-900': node.nodeType === 'start' && node.body !== '',
+            'bg-green-100 ring-green-300 text-green-900': node.nodeType === 'step'
           }"
-          :style="{ transform: `translate(calc(${node.x}px - 50%), calc(${node.y}px - 50%))` }"
+          :style="{ left: `${node.x - 128}px`, top: `${node.y - 64}px` }"
         >
-          <input
-            class="w-full bg-inherit text-inherit placeholder-purple-500 focus:outline-none"
-            v-if="node.nodeType === 'start'"
-            v-model="node.body"
-            type="text"
-            placeholder="Enter a topic and questions to challenge the AI."
-            @keydown="node.bodyCompleted = false"
-            @keyup.enter="
-              resetSubtree(node);
-              createAnswers(node)
-              node.bodyCompleted = true
-            "
-            @dblclick.stop="
-              resetSubtree(node);
-              createAnswers(node)
-              node.bodyCompleted = true
-            "
-          />
-          <div v-else>
-            <div>{{ node.body }}</div>
-            <!-- Add input field for answer nodes -->
-            <div class="flex mt-4 w-full flex-wrap gap-2" v-if="(node.questions ?? []).length > 0">
-              <button
-                @click.stop="createPointedQuestion(node, item)"
-                class="bg-gray-200 rounded-md px-2 py-1 text-gray-600 text-xs hover:bg-gray-300"
-                v-for="item in [...(node.questions ?? []), 'Free Thinker 🪄']"
-                :key="item"
-              >
-                {{ item }}
-              </button>
-            </div>
-            <div class="flex mt-4 w-full flex-wrap gap-2" v-if="node.nodeType === 'answer' && (node.questions ?? []).length > 0">
+          <template v-if="idx === nodes.length - 1 && currentStep < steps.length">
+            <!-- Stepper logic always on the last node -->
+            <div v-if="steps[currentStep].type === 'input'">
               <input
-                class="bg-gray-200 rounded-md px-2 py-1 text-gray-600 text-xs hover:bg-gray-300"
-                v-model="node.customQuestion"
-                type="text"
-                placeholder="Or your custom question"
-                @keyup.enter="
-                  createPointedQuestion(node, node.customQuestion);
-                  node.customQuestion = ''
-                "
+                class="w-full bg-inherit text-inherit placeholder-purple-500 focus:outline-none mb-2"
+                v-model="steps[currentStep].value"
+                :placeholder="steps[currentStep].label"
+                @keyup.enter="handleInputEnter"
+                autofocus
               />
             </div>
-          </div>
+            <div v-else-if="steps[currentStep].type === 'select'" class="flex flex-col gap-2 mt-2">
+              <div class="mb-1">{{ steps[currentStep].label }}</div>
+              <div class="flex gap-2 flex-wrap">
+                <button
+                  v-for="option in steps[currentStep].options"
+                  :key="option"
+                  class="bg-gray-200 rounded-md px-2 py-1 text-gray-600 text-xs hover:bg-gray-300"
+                  @click="handleSelect(option)"
+                >
+                  {{ option }}
+                </button>
+              </div>
+            </div>
+            <div v-else-if="steps[currentStep].type === 'custom-select'" class="flex flex-col gap-2 mt-2">
+              <div class="mb-1">{{ steps[currentStep].label }}</div>
+              <div class="flex gap-2 flex-wrap mb-2">
+                <button
+                  v-for="customText in customTextOptions[steps[1].value as keyof typeof customTextOptions] || customTextOptions.learning"
+                  :key="customText"
+                  class="bg-blue-200 rounded-md px-2 py-1 text-blue-800 text-xs hover:bg-blue-300 transition-colors"
+                  @click="handleCustomTextClick(customText)"
+                >
+                  {{ customText }}
+                </button>
+              </div>
+              <div class="text-xs text-gray-500 mt-1">
+                Click any option above for custom text based on your "{{ steps[1].value }}" approach
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <div>{{ node.body }}</div>
+          </template>
         </div>
       </div>
     </div>
