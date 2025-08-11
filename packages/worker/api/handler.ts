@@ -26,56 +26,31 @@ export interface OpenAIStreamPayload {
 // @ts-ignore
 const api_key = process.env.OPEN_AI_API_KEY ?? "";
 
-export async function OpenAIStream(payload: OpenAIStreamPayload) {
+export async function OpenAIStream(payload: { user_id: string; task: string; input_text: string }) {
+  // For this backend, we do not need OpenAI API key
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
-
   let counter = 0;
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  // Call your FastAPI backend
+  const res = await fetch("http://localhost:8000/tutor", {
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${api_key}`,
     },
     method: "POST",
     body: JSON.stringify(payload),
   });
 
+  // Read the response as JSON (not a stream)
+  const data = await res.json();
+  // Combine corrected_text and personalized_exercises for streaming output
+  const output = `Corrected: ${data.corrected_text}\n\nExercises: ${data.personalized_exercises}`;
+
   const stream = new ReadableStream({
     async start(controller) {
-      // callback
-      function onParse(event: ParsedEvent | ReconnectInterval) {
-        if (event.type === "event") {
-          const data = event.data;
-          // https://beta.openai.com/docs/api-reference/completions/create#completions/create-stream
-          if (data === "[DONE]") {
-            controller.close();
-            return;
-          }
-          try {
-            const json = JSON.parse(data);
-            const text = json.choices[0].delta?.content || "";
-            if (counter < 2 && (text.match(/\n/) || []).length) {
-              // this is a prefix character (i.e., "\n\n"), do nothing
-              return;
-            }
-            const queue = encoder.encode(text);
-            controller.enqueue(queue);
-            counter++;
-          } catch (e) {
-            // maybe parse error
-            controller.error(e);
-          }
-        }
-      }
-
-      // stream response (SSE) from OpenAI may be fragmented into multiple chunks
-      // this ensures we properly read chunks and invoke an event for each SSE event stream
-      const parser = createParser(onParse);
-      // https://web.dev/streams/#asynchronous-iteration
-      for await (const chunk of res.body as any) {
-        parser.feed(decoder.decode(chunk));
-      }
+      const queue = encoder.encode(output);
+      controller.enqueue(queue);
+      controller.close();
     },
   });
 
@@ -99,29 +74,17 @@ const allowCors = fn => async (req, res) => {
 }
 
 const handler = async (req: Request): Promise<Response> => {
-  const { prompt } = (await req.json()) as {
-    prompt?: string;
+  const { user_id, task, input_text } = (await req.json()) as {
+    user_id?: string;
+    task?: string;
+    input_text?: string;
   };
 
-  if (!prompt) {
-    return new Response("No prompt in the request", { status: 400 });
+  if (!user_id || !task || !input_text) {
+    return new Response("Missing user_id, task, or input_text in the request", { status: 400 });
   }
-  
 
-  // const prompt = "50 words about flowers.";
-
-  const payload: OpenAIStreamPayload = {
-    model: "gpt-3.5-turbo",
-    messages: [{ role: "user", content: prompt }],
-    temperature: 0.9,
-    top_p: 1,
-    frequency_penalty: 0,
-    presence_penalty: 0,
-    max_tokens: 256,
-    stream: true,
-    n: 1,
-  };
-
+  const payload = { user_id, task, input_text };
   const stream = await OpenAIStream(payload);
   const res = new Response(stream, {
     headers: {
@@ -130,8 +93,6 @@ const handler = async (req: Request): Promise<Response> => {
   });
   res.headers.set("Access-Control-Allow-Credentials", "true");
   res.headers.set("Access-Control-Allow-Origin", "*");
-  // another common pattern
-  // res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
   res.headers.set(
     "Access-Control-Allow-Methods",
     "GET,OPTIONS,PATCH,DELETE,POST,PUT"
